@@ -4,11 +4,13 @@ import {messages} from '../i18n/messages.ts';
 import {cefrPath} from '../data/cefr.ts';
 import {learningModules,countDefinitions,coverageGaps} from '../data/modules.ts';
 import {placementQuestions,scorePlacement,missingPlacement,productiveTasks} from '../data/placement.ts';
+import {lessons,lessonForModule,lessonsForModule,type Lesson} from '../data/lessons.ts';
+import {evaluateStep,lessonEvidence,emptyLessonRecord,startLessonAttempt,retryLesson,recordAnswer,recordHint,finishLesson,recordMasteryCheck,lessonStatusLabel,masteryLabel,type LessonProgressRecord} from '../modules/lessonEngine.ts';
 
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));
 export function mountApp(app:HTMLDivElement){
  const store=new Store(); let errorMsg='';
- let answers:Record<string,number>={}; let openModule:string|null=null; let practiceChoice:number|null=null; let practiceChecked=false; let reviewDone=false; let missingMsg=''; let consent=false;
+ let answers:Record<string,number>={}; let openModule:string|null=null; let practiceChoice:number|null=null; let practiceChecked=false; let reviewDone=false; let missingMsg=''; let consent=false; let showArabicHelp=false; let lessonFeedback=''; let openLessonId:string|null=null; let hintShown=false; let masteryFeedback='';
  installGlobalErrorHandler(m=>{errorMsg=m;render();});
 
  function nextAction(){
@@ -31,9 +33,70 @@ export function mountApp(app:HTMLDivElement){
   <section class="card"><h2>🗓️ ${L.today}</h2><ol class="plan"><li>${L.placement} / ${L.report}</li><li>${learningModules[0].title} — ${learningModules[0].outcome}</li><li>${learningModules[4].title} — ${learningModules[4].outcome}</li></ol></section>
   ${modulesGrid()}`;
  }
+
+ function lessonRecord(lesson:Lesson):LessonProgressRecord{return store.state.lessonProgress[lesson.id]??emptyLessonRecord(lesson);}
+ function lessonList(moduleId:string){
+  const s=store.state,L=messages[s.lang]; const list=lessonsForModule(moduleId);
+  return `<section class="card"><button type="button" class="btn" id="backModules">← ${L.back}</button>
+  <h2 tabindex="-1" id="lessonHeading">🧩 ${L.lessonList} (${list.length})</h2>
+  <p class="note">${L.xpNote}</p><div class="grid">
+  ${list.map(lesson=>{const rec=lessonRecord(lesson);return `<article class="module"><h3>${esc(lesson.title)}</h3>
+   <p><span class="pill">${lesson.level}</span> <span class="pill">${esc(lesson.skill)}</span> <span class="pill gold-pill">⏱ ${lesson.estimatedMinutes} min</span></p>
+   <p>${esc(lesson.outcome)}</p>
+   <p><span class="pill">${lessonStatusLabel(rec.status,s.lang)}</span> <span class="pill">${masteryLabel(rec.masteryStatus,s.lang)}</span></p>
+   <button type="button" class="btn" data-open-lesson="${lesson.id}" aria-label="${rec.status==='in-progress'?L.resumeLesson:L.openLesson}: ${esc(lesson.title)}">${rec.status==='in-progress'?L.resumeLesson:L.openLesson}</button>
+   ${rec.status!=='not-started'?`<button type="button" class="btn" data-retry-lesson="${lesson.id}" aria-label="${L.retryLesson}: ${esc(lesson.title)}">↻ ${L.retryLesson}</button>`:''}
+  </article>`}).join('')}</div></section>`;
+ }
+ function lessonView(lesson:Lesson){
+  const s=store.state,L=messages[s.lang];
+  const rec=lessonRecord(lesson);
+  const attempt=rec.currentAttempt;
+  const answers=attempt?.answers??{};
+  const i=Math.min(attempt?.currentStep??0,lesson.steps.length-1), step=lesson.steps[i], phase=lesson.stepPhases[i];
+  const ev=lessonEvidence(lesson,answers);
+  const tries=Object.values(attempt?.tries??{}).reduce((a,b)=>a+b,0);
+  const hints=Object.values(attempt?.hintsUsed??{}).reduce((a,b)=>a+b,0);
+  const hintText=(step.type==='multipleChoice'||step.type==='fillBlank')?step.hint:undefined;
+  let body='';
+  if(step.type==='explanation') body=`<p>${esc(step.text)}</p>${step.example?`<p class="note">${esc(step.example)}</p>`:''}`;
+  else if(step.type==='multipleChoice') body=`<fieldset><legend>${esc(step.prompt)}</legend>${step.options.map((o,j)=>`<label class="option"><input type="radio" name="lessonAns" value="${j}" ${answers[i]===String(j)?'checked':''}> <span>${esc(o)}</span></label>`).join('')}</fieldset>`;
+  else if(step.type==='fillBlank') body=`<p><label for="lessonText">${esc(step.prompt)}</label></p><input id="lessonText" value="${esc(answers[i]??'')}" style="width:100%;min-height:48px" autocomplete="off">`;
+  else if(step.type==='listening') body=`<p>${esc(step.question)}</p><button type="button" class="btn" data-listen="${esc(step.audioUrl.replace('device-speech:',''))}">🔊 ${L.listen}</button><details><summary>Transcript (after you try)</summary><p class="note">${esc(step.transcript??'')}</p></details><label for="lessonText">Listening answer</label><textarea id="lessonText" rows="3" style="width:100%">${esc(answers[i]??'')}</textarea>`;
+  else body=`<p>${esc(step.prompt)}</p>${step.supportText?`<p class="note">${esc(step.supportText)}</p>`:''}<label for="lessonText">Speaking notes</label><textarea id="lessonText" rows="3" style="width:100%" placeholder="Say it aloud, then note your sentence here">${esc(answers[i]??'')}</textarea>`;
+  const mastery=rec.status==='completed'?`<section class="card inner" aria-labelledby="masteryHeading"><h3 id="masteryHeading">🔁 ${L.masteryCheck}</h3>
+   <p>${masteryLabel(rec.masteryStatus,s.lang)}${rec.reviewDueAt?` · ${esc(rec.reviewDueAt.slice(0,10))}`:''}</p>
+   <fieldset><legend>${esc(lesson.masteryCheck.prompt)}</legend>${lesson.masteryCheck.options.map((o,j)=>`<label class="option"><input type="radio" name="masteryAns" value="${j}"> <span>${esc(o)}</span></label>`).join('')}</fieldset>
+   <button type="button" class="btn" id="masteryCheckBtn">${L.checkMastery}</button>
+   ${masteryFeedback?`<p class="note" role="status" aria-live="polite">${esc(masteryFeedback)}</p>`:''}</section>`:'';
+  return `<section class="card lesson"><button type="button" class="btn" id="backModules">← ${L.back}</button>
+  <h2 tabindex="-1" id="lessonHeading">🧩 ${esc(lesson.title)}</h2>
+  <p><span class="pill">${lesson.level}</span> <span class="pill">${esc(lesson.skill)}</span> <span class="pill gold-pill">⏱ ${lesson.estimatedMinutes} min</span> <span class="pill">${lesson.reviewStatus} · v${lesson.version}</span>
+  <span class="pill">${lessonStatusLabel(rec.status,s.lang)}</span> <span class="pill">${masteryLabel(rec.masteryStatus,s.lang)}</span></p>
+  <h3>🎯 Outcome</h3><p>${esc(lesson.outcome)}</p>
+  <p><b>Before this lesson:</b> ${lesson.prerequisites.map(esc).join(' · ')}</p>
+  <p><b>Evidence of learning:</b> ${esc(lesson.evidenceOfLearning)}</p>
+  <label class="option"><input type="checkbox" id="arabicHelp" ${showArabicHelp?'checked':''}> <span>مساعدة عربية اختيارية (Optional Arabic help)</span></label>
+  ${showArabicHelp&&lesson.arabicHelp?`<p class="note" dir="rtl">${esc(lesson.arabicHelp)}</p>`:''}
+  <div class="bar" role="progressbar" aria-label="Step ${i+1} of ${lesson.steps.length}" aria-valuenow="${i+1}" aria-valuemin="1" aria-valuemax="${lesson.steps.length}"><i style="width:${Math.round((i+1)/lesson.steps.length*100)}%"></i></div>
+  <p><span class="pill">${phase}</span> Step ${i+1}/${lesson.steps.length} · Scored evidence: ${ev.correct}/${ev.total} · ${L.attempts}: ${rec.attempts.length+(attempt?1:0)} · ${L.tries}: ${tries} · ${L.hintsUsed}: ${hints}</p>
+  ${body}
+  ${hintText?`<p><button type="button" class="btn" id="lessonHint" aria-expanded="${hintShown}">${L.hint}</button></p>${hintShown?`<p class="note">💡 ${esc(hintText)}</p>`:''}`:''}
+  ${lessonFeedback?`<p class="note" role="status" aria-live="polite">${esc(lessonFeedback)}</p>`:''}
+  <p><button type="button" class="btn" id="lessonPrev" ${i===0?'disabled':''}>← ${L.prevStep}</button>
+  ${(step.type==='multipleChoice'||step.type==='fillBlank')?`<button type="button" class="btn" id="lessonCheck">${L.check}</button>`:''}
+  <button type="button" class="btn gold" id="lessonNext">${i===lesson.steps.length-1?L.finishLesson:L.nextStep+' →'}</button>
+  ${rec.status!=='not-started'?`<button type="button" class="btn" id="lessonRetry">↻ ${L.retryLesson}</button>`:''}</p>
+  ${rec.status==='completed'?`<p class="note" role="status">✅ ${lessonStatusLabel(rec.status,s.lang)} — evidence recorded (${ev.correct}/${ev.total}). ${esc(lesson.nextStepSuggestion)}</p>`:''}
+  ${attempt?.reviewQueue.length?`<p class="note">🔁 ${L.reviewQueue}: ${attempt.reviewQueue.map(esc).join(' · ')}</p>`:''}
+  ${mastery}
+  <details class="card inner"><summary>Common errors</summary>${lesson.commonErrors.map(e=>`<p>❌ ${esc(e.error)}<br>${esc(e.why)}<br>✅ ${esc(e.correction)}</p>`).join('')}</details>
+  <p><small>${L.xpNote} Draft pilot lesson pending human review.</small></p></section>`;
+ }
+
  function modulesGrid(){
   const s=store.state,L=messages[s.lang];
-  if(openModule){const m=learningModules.find(x=>x.id===openModule)!;const done=s.completed.includes(m.id);
+  if(openModule){const eng=openLessonId?lessons.find(l=>l.id===openLessonId):undefined; if(eng) return lessonView(eng); if(lessonsForModule(openModule).length) return lessonList(openModule); const m=learningModules.find(x=>x.id===openModule)!;const done=s.completed.includes(m.id);
    return `<section class="card lesson"><button class="btn" id="backModules">← ${L.back}</button><h2>${m.icon} ${m.title}</h2>
    <p><span class="pill">${m.skill}</span> <span class="pill">${m.levels}</span> <span class="pill gold-pill">${m.items} ${m.unit}</span></p>
    <h3>🎯 ${L.objective}</h3><p>${esc(m.canDo)}</p><p><b>Vocabulary:</b> ${m.targetVocab.join(' · ')}<br><b>Structure:</b> ${esc(m.targetStructure)}</p>
@@ -99,8 +162,10 @@ export function mountApp(app:HTMLDivElement){
   app.querySelector('#langBtn')!.addEventListener('click',()=>store.set({lang:s.lang==='ar'?'en':'ar'}));
   app.querySelectorAll('[data-route]').forEach(b=>b.addEventListener('click',()=>store.set({route:(b as HTMLElement).dataset.route as Route})));
   app.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>store.set({route:(b as HTMLElement).dataset.go as Route})));
-  app.querySelectorAll('[data-open-module]').forEach(b=>b.addEventListener('click',()=>{openModule=(b as HTMLElement).dataset.openModule!;practiceChoice=null;practiceChecked=false;reviewDone=false;render();window.scrollTo({top:0});}));
-  app.querySelector('#backModules')?.addEventListener('click',()=>{openModule=null;render();});
+  app.querySelectorAll('[data-open-module]').forEach(b=>b.addEventListener('click',()=>{openModule=(b as HTMLElement).dataset.openModule!;openLessonId=null;practiceChoice=null;practiceChecked=false;reviewDone=false;render();window.scrollTo({top:0});}));
+  app.querySelector('#backModules')?.addEventListener('click',()=>{if(openLessonId){openLessonId=null;}else{openModule=null;}lessonFeedback='';masteryFeedback='';hintShown=false;render();});
+  app.querySelectorAll('[data-open-lesson]').forEach(b=>b.addEventListener('click',()=>{const lesson=lessons.find(l=>l.id===(b as HTMLElement).dataset.openLesson)!;openLessonId=lesson.id;lessonFeedback='';masteryFeedback='';hintShown=false;const rec=lessonRecord(lesson);if(rec.status==='not-started')store.set({lessonProgress:{...store.state.lessonProgress,[lesson.id]:startLessonAttempt(lesson)}});else render();app.querySelector<HTMLElement>('#lessonHeading')?.focus();}));
+  app.querySelectorAll('[data-retry-lesson]').forEach(b=>b.addEventListener('click',()=>{const lesson=lessons.find(l=>l.id===(b as HTMLElement).dataset.retryLesson)!;openLessonId=lesson.id;lessonFeedback='';masteryFeedback='';hintShown=false;store.set({lessonProgress:{...store.state.lessonProgress,[lesson.id]:retryLesson(lesson,lessonRecord(lesson))}});}));
   app.querySelectorAll('input[name="practice"]').forEach(r=>r.addEventListener('change',()=>{practiceChoice=Number((r as HTMLInputElement).value);practiceChecked=false;render();}));
   app.querySelector('#checkPractice')?.addEventListener('click',()=>{practiceChecked=true;render();});
   app.querySelector('#reviewDone')?.addEventListener('change',e=>{reviewDone=(e.target as HTMLInputElement).checked;render();});
@@ -108,11 +173,28 @@ export function mountApp(app:HTMLDivElement){
   app.querySelectorAll('[data-listen]').forEach(b=>b.addEventListener('click',()=>{const u=new SpeechSynthesisUtterance((b as HTMLElement).dataset.listen!);u.lang='en-GB';speechSynthesis.cancel();speechSynthesis.speak(u);}));
   app.querySelector('#consentBox')?.addEventListener('change',e=>{consent=(e.target as HTMLInputElement).checked;});
   app.querySelector('#downloadData')?.addEventListener('click',()=>{const blob=new Blob([JSON.stringify(store.state,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='perfect-english-my-data.json';a.click();URL.revokeObjectURL(a.href);});
-  app.querySelector('#deleteData')?.addEventListener('click',()=>{Object.keys(localStorage).filter(k=>k.startsWith('pe-global:')).forEach(k=>localStorage.removeItem(k));store.set({...store.state,xp:0,completed:[],activity:[],placement:null,level:null,assignments:[]});});
+  app.querySelector('#deleteData')?.addEventListener('click',()=>{Object.keys(localStorage).filter(k=>k.startsWith('pe-global:')).forEach(k=>localStorage.removeItem(k));store.lessonRepo.clear();store.set({...store.state,xp:0,completed:[],activity:[],placement:null,level:null,assignments:[],lessonProgress:{}});});
   const form=app.querySelector<HTMLFormElement>('#placementForm');
   form?.addEventListener('change',()=>{const fd=new FormData(form); answers={}; fd.forEach((v,k)=>{if(k.startsWith('q'))answers[k]=Number(v)});});
   form?.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(form);answers={};fd.forEach((v,k)=>{if(k.startsWith('q'))answers[k]=Number(v)});
     const miss=missingPlacement(answers); if(miss.length){missingMsg=`${messages[store.state.lang].completeAll} ${messages[store.state.lang].missing}: ${miss.map((id,i)=>placementQuestions.findIndex(q=>q.id===id)+1).join(', ')}`; render(); return;} missingMsg=''; const result=scorePlacement(answers); store.set({placement:result,level:result.estimate}); store.addXp('Placement Mini-Test',20); window.scrollTo({top:0});});
+
+  const curLesson=openLessonId?lessons.find(l=>l.id===openLessonId):undefined;
+  const saveRecord=(rec:LessonProgressRecord)=>{if(curLesson)store.set({lessonProgress:{...store.state.lessonProgress,[curLesson.id]:rec}});};
+  const readLessonAnswer=()=>{if(!curLesson)return '';const rec=lessonRecord(curLesson);const i=rec.currentAttempt?.currentStep??0;const radio=app.querySelector<HTMLInputElement>('input[name="lessonAns"]:checked');const text=app.querySelector<HTMLInputElement|HTMLTextAreaElement>('#lessonText');return radio?radio.value:(text?text.value:(rec.currentAttempt?.answers[i]??''));};
+  app.querySelector('#arabicHelp')?.addEventListener('change',e=>{showArabicHelp=(e.target as HTMLInputElement).checked;render();});
+  app.querySelector('#lessonHint')?.addEventListener('click',()=>{if(!curLesson)return;const rec=lessonRecord(curLesson);hintShown=!hintShown;if(hintShown)saveRecord(recordHint(rec,rec.currentAttempt?.currentStep??0));else render();});
+  app.querySelector('#lessonCheck')?.addEventListener('click',()=>{if(!curLesson)return;const rec=lessonRecord(curLesson);const step=rec.currentAttempt?.currentStep??0;const {record,result}=recordAnswer(curLesson,rec,step,readLessonAnswer());lessonFeedback=result?(result.correct?'✅ ':'❌ ')+result.feedback:'';saveRecord(record);});
+  app.querySelector('#lessonPrev')?.addEventListener('click',()=>{if(!curLesson)return;const rec=lessonRecord(curLesson);const a=rec.currentAttempt;if(!a)return;lessonFeedback='';hintShown=false;saveRecord({...rec,currentAttempt:{...a,currentStep:Math.max(0,a.currentStep-1),answers:{...a.answers,[a.currentStep]:readLessonAnswer()}}});});
+  app.querySelector('#lessonRetry')?.addEventListener('click',()=>{if(!curLesson)return;lessonFeedback='';masteryFeedback='';hintShown=false;saveRecord(retryLesson(curLesson,lessonRecord(curLesson)));});
+  app.querySelector('#masteryCheckBtn')?.addEventListener('click',()=>{if(!curLesson)return;const radio=app.querySelector<HTMLInputElement>('input[name="masteryAns"]:checked');if(!radio){masteryFeedback='Answer this question first — choose an option, then check.';render();return;}const {record,result,delayed}=recordMasteryCheck(curLesson,lessonRecord(curLesson),radio.value);masteryFeedback=(result.correct?'✅ ':'❌ ')+result.feedback+(delayed?'':' (Practice only today — mastery needs the delayed review.)');saveRecord(record);});
+  app.querySelector('#lessonNext')?.addEventListener('click',()=>{if(!curLesson)return;let rec=lessonRecord(curLesson);const step=rec.currentAttempt?.currentStep??0;const ans=readLessonAnswer();
+    const recorded=recordAnswer(curLesson,rec,step,ans);rec=recorded.record;lessonFeedback='';hintShown=false;
+    if(step>=curLesson.steps.length-1){const {record,evidence}=finishLesson(curLesson,rec);const award=evidence.complete&&!record.xpAwarded;
+      saveRecord(award?{...record,xpAwarded:true}:record);
+      if(evidence.complete){if(!store.state.completed.includes(curLesson.moduleId))store.set({completed:[...store.state.completed,curLesson.moduleId]});if(award)store.addXp(curLesson.title,10);}
+      else{lessonFeedback=`Not complete yet: ${evidence.correct}/${evidence.total} scored steps correct. Review steps ${evidence.mistakes.map(x=>x+1).join(', ')} and try again.`;render();}}
+    else{const a=rec.currentAttempt!;saveRecord({...rec,currentAttempt:{...a,currentStep:step+1}});}});
   app.querySelector('#assignBtn')?.addEventListener('click',()=>store.set({assignments:[...s.assignments,`Demo task ${s.assignments.length+1} — Speaking practice`]}));
  }
  store.subscribe(render); render();
