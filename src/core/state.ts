@@ -4,7 +4,7 @@ import type {PlacementResult} from '../data/placement.ts';
 export type Lang='ar'|'en';
 export type Route='home'|'learn'|'assess'|'progress'|'teacher';
 export interface Activity{date:string;label:string;xp:number}
-export interface AppState{lang:Lang;route:Route;xp:number;streak:number;goal:string;level:CefrLevel|null;placement:PlacementResult|null;completed:string[];activity:Activity[];assignments:string[]}
+export interface AppState{lang:Lang;route:Route;xp:number;streak:number;goal:string;level:CefrLevel|'Pre-A1'|null;placement:PlacementResult|null;completed:string[];activity:Activity[];assignments:string[]}
 export const defaultState:AppState={lang:'ar',route:'home',xp:0,streak:0,goal:'',level:null,placement:null,completed:[],activity:[],assignments:[]};
 export class Store{
  state:AppState; private listeners=new Set<(s:AppState)=>void>(); private db:LocalStorageAdapter;
