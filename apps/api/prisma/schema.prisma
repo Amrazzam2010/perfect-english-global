@@ -1,0 +1,21 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+enum Role { LEARNER TEACHER INSTITUTION_ADMIN ADMIN PARENT }
+enum Cefr { A1 A2 B1 B2 C1 C2 }
+model User { id String @id @default(cuid()) email String @unique name String? role Role @default(LEARNER) cefr Cefr?
+  institutionId String? institution Institution? @relation(fields:[institutionId],references:[id])
+  progress Progress? attempts Attempt[] memberships ClassMember[] createdAt DateTime @default(now()) }
+model Institution { id String @id @default(cuid()) name String users User[] classes Class[] createdAt DateTime @default(now()) }
+model Class { id String @id @default(cuid()) name String joinCode String @unique institutionId String? institution Institution? @relation(fields:[institutionId],references:[id]) members ClassMember[] }
+model ClassMember { userId String classId String user User @relation(fields:[userId],references:[id]) class Class @relation(fields:[classId],references:[id]) @@id([userId,classId]) }
+model Progress { userId String @id user User @relation(fields:[userId],references:[id]) state Json xp Int @default(0) streak Int @default(0) version Int @default(1) updatedAt DateTime @updatedAt }
+model Attempt { id String @id @default(cuid()) userId String user User @relation(fields:[userId],references:[id]) skill String score Float evidence Json? createdAt DateTime @default(now()) @@index([userId,skill,createdAt]) }
+model ContentItem { id String @id @default(cuid()) section String cefr Cefr? outcomes Json payload Json version Int @default(1) @@index([section,cefr]) }
+model AuditLog { id String @id @default(cuid()) actorId String? action String meta Json? createdAt DateTime @default(now()) }
+
+model Assignment { id String @id @default(cuid()) classId String title String kind String dueAt DateTime? createdAt DateTime @default(now()) }
+model Favorite { userId String contentId String @@id([userId,contentId]) }
+model Achievement { id String @id @default(cuid()) userId String code String earnedAt DateTime @default(now()) @@unique([userId,code]) }
+model License { id String @id @default(cuid()) institutionId String seats Int plan String expiresAt DateTime? }
+model Subscription { id String @id @default(cuid()) userId String? institutionId String? plan String status String createdAt DateTime @default(now()) }
+model ErrorProfile { userId String tag String count Int @default(0) @@id([userId,tag]) }

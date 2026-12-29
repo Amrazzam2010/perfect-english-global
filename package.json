@@ -1,0 +1,29 @@
+{
+  "name": "perfect-english-global",
+  "private": true,
+  "version": "2.0.0",
+  "packageManager": "npm@10.9.4",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "npm run start:dev -w @pe/api",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.mjs",
+    "lint": "npm run lint --workspaces --if-present",
+    "db:generate": "prisma generate --schema apps/api/prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema apps/api/prisma/schema.prisma",
+    "preview": "vite preview",
+    "build:platform": "npm run build -w @pe/contracts && npm run build -w @pe/web && npm run build -w @pe/api"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

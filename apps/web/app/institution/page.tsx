@@ -1,0 +1,1 @@
+export default function Page(){return <main className="mx-auto max-w-5xl p-6"><h1 className="text-3xl font-black">Institution Portal</h1><p className="mt-3">Teachers · Classes · Licenses · Aggregate Reports · Permissions · Content</p></main>}

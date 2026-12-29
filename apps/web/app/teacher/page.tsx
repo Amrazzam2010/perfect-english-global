@@ -1,0 +1,1 @@
+export default function Page(){return <main className="mx-auto max-w-5xl p-6"><h1 className="text-3xl font-black">Teacher Portal</h1><p className="mt-3">Classes · Add Students · Assign Lessons/Tests · Performance · Error Analysis · Feedback · Individual/Group Reports</p></main>}
