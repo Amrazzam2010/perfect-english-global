@@ -1,2 +1,2 @@
-// Learning modules register here (speaking, writing, assessment, vocabulary…).
-export const modules:readonly string[]=[];
+export {learningModules} from '../data/modules.ts';
+export type {LearningModule} from '../data/modules.ts';

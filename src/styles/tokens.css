@@ -14,3 +14,21 @@ main{max-width:960px;margin:auto;padding:var(--space);display:grid;gap:var(--spa
 footer{padding:20px;text-align:center;color:var(--muted)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.hero{background:linear-gradient(135deg,var(--navy),var(--teal-dark));color:#fff}.hero .pill{background:#ffffff22;color:#fff}
+.big{font-size:34px;color:var(--teal-dark)}.hero .big{color:var(--gold)}
+.stats>div{background:#f4f8ff;border-radius:12px;padding:14px}.hero .stats>div{background:#ffffff1a}
+.bar{height:12px;background:#e2eaf6;border-radius:999px;overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));border-radius:999px}
+.bar-row{display:grid;grid-template-columns:110px 1fr 48px;gap:10px;align-items:center;margin:10px 0}
+.module{border:1px solid #dbe4f2;border-radius:14px;padding:16px;min-width:0}.mod-icon{font-size:30px}
+.gold-pill{background:#fff4cc;color:#7a5b00}.done-btn{background:#178a4c!important}
+.path{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.level{border:2px solid #dbe4f2;border-radius:14px;padding:16px}.level>strong{font-size:28px;color:var(--navy)}
+.level.current{border-color:var(--gold);background:#fffaf0;box-shadow:0 0 0 3px #f5b80033}
+fieldset{border:1px solid #dbe4f2;border-radius:14px;margin:12px 0;padding:14px;min-width:0}legend{font-weight:700;padding:0 6px}
+.option{display:flex;gap:10px;align-items:center;min-height:var(--tap);padding:8px 10px;border-radius:10px;cursor:pointer}
+.option:hover{background:#eef6fb}.option input{width:22px;height:22px;flex:0 0 auto}
+.note{background:#fff8e1;border:1px solid #f0d98c;border-radius:12px;padding:12px}
+.plan li,.activity li{margin:8px 0}.activity li{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}
+details.inner{box-shadow:none;border:1px solid #dbe4f2;margin-top:14px}summary{cursor:pointer;font-weight:800;min-height:var(--tap)}
+.next{border-inline-start:6px solid var(--gold)}
+@media(max-width:520px){.bar-row{grid-template-columns:84px 1fr 42px}header h1{font-size:16px}.card{padding:16px}}
