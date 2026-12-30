@@ -6,7 +6,7 @@ Prepared by Mr. Amr Azzam · AI in Education Academy
 
 > Mission: To empower learners worldwide to communicate confidently in English through personalized learning, intelligent assessment, and measurable progress.
 
-This repository is the new global platform (modular monolith: Next.js + TypeScript + Tailwind, NestJS, PostgreSQL + Prisma, provider-independent AI Gateway). It is prepared **locally only**; no remote repository has been created yet. The current live app repository (Perfect-English-) remains the reference version and is never deleted.
+This repository is the new global platform (modular monolith: Next.js + TypeScript + Tailwind, NestJS, PostgreSQL + Prisma, provider-independent AI Gateway). The public remote is https://github.com/Amrazzam2010/perfect-english-global and GitHub Pages is https://amrazzam2010.github.io/perfect-english-global/. The current live app repository (Perfect-English-) remains the reference version and is never deleted.
 
 ## Master documents (read first)
 
@@ -51,8 +51,19 @@ infra/          docker-compose
 - No student data for model training without legal basis and explicit consent.
 - No content enters the global version without quality review.
 
-## Sprint 1 (local, executed)
+## Build and test (canonical: repository root)
 
-Day 1 repository/decisions · Day 2 Vite+TypeScript+CSS tokens · Day 3 App Shell (header/logo/nav/main, RTL/LTR) · Day 4 Local Storage Adapter + state + error handling · Day 5 build & tests producing `apps/shell/dist/index.html` · Day 6 GitHub Actions Pages workflow (`.github/workflows/pages.yml`, no remote created yet) · Day 7 iPhone QA checklist (`docs/IPHONE-QA.md`).
+The root Vite app is the approved build entry point. `apps/shell` is preserved Sprint 1 history only; do not build or test from there. From the repository root:
 
-Run: `cd apps/shell && npm ci && npm test && npm run build && npm run preview`
+```bash
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+`npm run build` type-checks and produces `dist/index.html`. GitHub Actions (`.github/workflows/pages.yml`) runs the same root commands — `npm ci`, `npm test`, `npm run build` — then deploys `dist/` to GitHub Pages.
+
+## Sprint 1 (executed)
+
+Day 1 repository/decisions · Day 2 Vite+TypeScript+CSS tokens · Day 3 App Shell (header/logo/nav/main, RTL/LTR) · Day 4 Local Storage Adapter + state + error handling · Day 5 build & tests producing `dist/index.html` · Day 6 GitHub Actions Pages workflow (`.github/workflows/pages.yml`) · Day 7 iPhone QA checklist (`docs/IPHONE-QA.md`).
