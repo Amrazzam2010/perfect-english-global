@@ -21,7 +21,7 @@ test('B1 pilot: 5-10 lessons one level, exact schema, full pedagogical cycle',()
 });
 test('engine scoring: feedback per option, fill-blank normalization, unscored evidence steps',()=>{
  const l=lessons[0];
- const diag=l.steps[0]; assert.equal(evaluateStep(diag,'0').correct,true); assert.match(evaluateStep(diag,'1').feedback,/base verb/);
+ const diag=l.steps[0]; assert.equal(evaluateStep(diag,String(diag.answer)).correct,true); const wrongIdx=diag.options.findIndex((o,i)=>i!==diag.answer&&/stays/.test(o)); assert.match(evaluateStep(diag,String(wrongIdx)).feedback,/base verb/);
  const fill=l.steps.find(s=>s.type==='fillBlank');
  assert.equal(evaluateStep(fill,'  Will Go. ').correct,true); assert.equal(evaluateStep(fill,'go').correct,false);
  assert.equal(evaluateStep(l.steps.find(s=>s.type==='listening'),'x'),null);
@@ -31,7 +31,7 @@ test('completion requires evidence incl exit; mistakes listed for review',()=>{
  const l=lessons[0]; const answers={};
  l.steps.forEach((s,i)=>{ if(s.type==='multipleChoice')answers[i]=String(s.answer); if(s.type==='fillBlank')answers[i]=s.answer; });
  const ev=lessonEvidence(l,answers); assert.equal(ev.complete,true); assert.equal(ev.exitCorrect,true); assert.equal(ev.correct,ev.total);
- const wrong={...answers}; const exit=l.stepPhases.lastIndexOf('exit'); wrong[exit]='1';
+ const wrong={...answers}; const exit=l.stepPhases.lastIndexOf('exit'); wrong[exit]=String((l.steps[exit].answer+1)%l.steps[exit].options.length);
  const ev2=lessonEvidence(l,wrong); assert.equal(ev2.complete,false); assert.ok(ev2.mistakes.includes(exit));
  assert.equal(lessonEvidence(l,{}).complete,false);
 });
@@ -55,8 +55,8 @@ test('every answer key actually scores correct; blank prompts without error',()=
 test('feedback differs correct vs wrong and is recorded with tries/hints/errors',()=>{
  const l=lessons[0]; let rec=startLessonAttempt(l,'2026-12-29T10:00:00Z');
  rec=recordHint(rec,0,'2026-12-29T10:00:30Z');
- const wrong=recordAnswer(l,rec,0,'1','2026-12-29T10:01:00Z'); rec=wrong.record;
- const right=recordAnswer(l,rec,0,'0','2026-12-29T10:02:00Z'); rec=right.record;
+ const wrong=recordAnswer(l,rec,0,String((l.steps[0].answer+1)%4),'2026-12-29T10:01:00Z'); rec=wrong.record;
+ const right=recordAnswer(l,rec,0,String(l.steps[0].answer),'2026-12-29T10:02:00Z'); rec=right.record;
  assert.notEqual(wrong.result.feedback,right.result.feedback);
  assert.equal(rec.currentAttempt.tries[0],2); assert.equal(rec.currentAttempt.hintsUsed[0],1);
  assert.equal(rec.currentAttempt.errors.length,1); assert.ok(rec.currentAttempt.reviewQueue.length>=1);
@@ -76,14 +76,14 @@ test('states: not-started/in-progress/completed; mastery separate delayed eviden
  assert.equal(early.delayed,false); assert.equal(early.record.masteryStatus,'due');
  const late=recordMasteryCheck(l,rec,String(l.masteryCheck.answer),'2026-12-31T10:00:00Z');
  assert.equal(late.record.masteryStatus,'evidenced');
- const lateWrong=recordMasteryCheck(l,rec,'1','2026-12-31T10:00:00Z');
+ const lateWrong=recordMasteryCheck(l,rec,String((l.masteryCheck.answer+1)%4),'2026-12-31T10:00:00Z');
  assert.equal(lateWrong.record.masteryStatus,'needs-review');
  assert.equal(lessonStatusLabel('in-progress','ar'),'بدأ ولم يكتمل');
  assert.match(masteryLabel('evidenced','en'),/delayed review/);
 });
 test('retry archives attempt, keeps xpAwarded/mastery, new attempt clean',()=>{
  const l=lessons[0]; let rec={...startLessonAttempt(l,'2026-12-29T10:00:00Z'),xpAwarded:true,masteryStatus:'due'};
- rec=recordAnswer(l,rec,0,'1','2026-12-29T10:01:00Z').record;
+ rec=recordAnswer(l,rec,0,String((l.steps[0].answer+1)%4),'2026-12-29T10:01:00Z').record;
  const again=retryLesson(l,rec,'2026-12-29T11:00:00Z');
  assert.equal(again.status,'in-progress'); assert.equal(again.attempts.length,1);
  assert.equal(again.attempts[0].errors.length,1); assert.deepEqual(again.currentAttempt.answers,{});
@@ -118,4 +118,13 @@ test('UI: lesson list states, retry/hint/mastery buttons labelled, bilingual, a1
   assert.ok(messages[lang][k],`${lang}.${k}`);
  const css=fs.readFileSync(new URL('../src/styles/tokens.css',import.meta.url),'utf8');
  assert.match(css,/:focus-visible/); assert.match(css,/--tap:48px/); assert.match(css,/overflow-x:hidden/);
+});
+
+test('correct answers are distributed, not all first (anti "choose option 1")',()=>{
+ const mcqs=[];
+ for(const l of lessons){for(const st of l.steps)if(st.type==='multipleChoice')mcqs.push(st);mcqs.push(l.masteryCheck);}
+ assert.equal(mcqs.length,24);
+ const dist=[0,0,0,0]; for(const q of mcqs){dist[q.answer]++;assert.equal(q.feedback.length,q.options.length);assert.equal(new Set(q.options).size,q.options.length);}
+ assert.ok(Math.max(...dist)/mcqs.length<=0.4,'answer positions must not cluster: '+dist);
+ assert.ok(dist.every(n=>n>=3),'every position used: '+dist);
 });
